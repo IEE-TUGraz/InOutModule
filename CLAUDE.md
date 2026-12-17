@@ -37,6 +37,7 @@ See `README.md` for usage, key concepts, and data structure.
 ### SQLiteWriter
 
 - `model_to_sqlite()` automatically calls `add_objective_decomposition_to_sqlite()` and `add_dual_values_to_sqlite()` — these do not need to be called separately.
+- `add_constraints_to_sqlite()` is opt-in (`save_constraints=True`) because it is slow and large for big models. `terms` is built from `generate_standard_repn` (fixed variables are folded into the constant); nonlinear bodies (SOCP) fall back to `str(expr)`. Bounds refer to the Pyomo body, so constants may appear in `terms` instead of `lb`/`ub`.
 - `add_run_parameters_to_sqlite()` stores all run configuration in the `run_parameters` table. Evaluation scripts should read from this table (more reliable than filename parsing).
 - `add_solver_statistics_to_sqlite()` adds the machine columns from `machine_info()` (CPU model: Windows registry `ProcessorNameString`, Linux `/proc/cpuinfo`; cores/affinity via `psutil`) and the resource columns from `lego.solver_attributes` (`Threads`, `MaxMemUsed` — Gurobi path only) and `process_memory_gb()` (shared with `research/MK/Markov.py`; Windows `peak_wset`, Linux `ru_maxrss` in kB). `None` values are dropped, so the columns may be missing (non-Gurobi solvers, old files). `process_peak_rss_gb` is the process-lifetime peak, so it covers model building and all earlier solves of the same process.
 - Pyomo component types not handled by the writer emit a `printer.warning()` and are skipped silently — add new `case` branches if new Pyomo types need to be stored.

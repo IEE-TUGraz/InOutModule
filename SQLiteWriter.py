@@ -17,13 +17,14 @@ if TYPE_CHECKING:
 printer = Printer.getInstance()
 
 
-def model_to_sqlite(model: pyo.base.ConcreteModel, filename: str) -> None:
+def model_to_sqlite(model: pyo.base.ConcreteModel, filename: str, save_constraints: bool = False) -> None:
     """
     Save the model to an SQLite database.
     Automatically includes objective decomposition and dual values.
 
     :param model: Pyomo model to save
     :param filename: Path to the SQLite database file
+    :param save_constraints: Also save all constraints and expressions (see add_constraints_to_sqlite), can be slow and large for big models
     :return: None
     """
 
@@ -51,7 +52,7 @@ def model_to_sqlite(model: pyo.base.ConcreteModel, filename: str) -> None:
                     df = df.set_index(indices)
             case pyomo.core.base.objective.ScalarObjective:
                 df = pd.DataFrame([pyo.value(o)], columns=['values'])
-            case pyomo.core.base.constraint.ConstraintList | pyomo.core.base.constraint.IndexedConstraint | pyomo.core.base.expression.IndexedExpression:  # Those will not be saved on purpose
+            case pyomo.core.base.constraint.ConstraintList | pyomo.core.base.constraint.IndexedConstraint | pyomo.core.base.expression.IndexedExpression:  # Saved by add_constraints_to_sqlite (if requested)
                 continue
             case pyomo.core.base.suffix.Suffix:
                 if str(o) in ["_relaxed_integer_vars", "dual"]:
@@ -69,7 +70,8 @@ def model_to_sqlite(model: pyo.base.ConcreteModel, filename: str) -> None:
     # Automatically add objective decomposition and dual values
     add_objective_decomposition_to_sqlite(filename, model)
     add_dual_values_to_sqlite(filename, model)
-    pass
+    if save_constraints:
+        add_constraints_to_sqlite(filename, model)
 
 
 def process_memory_gb() -> tuple[float | None, float | None]:
@@ -166,8 +168,10 @@ def add_solver_statistics_to_sqlite(filename: str, lego: LEGO) -> None:
         # Get problem statistics
         if hasattr(results, 'problem'):
             problem = results.problem
-            for attr in ['lower_bound', 'upper_bound', 'number_of_constraints',
-                         'number_of_variables', 'number_of_nonzeros']:
+            for attr in [
+                'lower_bound', 'upper_bound', 'number_of_constraints',
+                'number_of_variables', 'number_of_nonzeros',
+            ]:
                 if hasattr(problem, attr):
                     value = getattr(problem, attr)
                     if value is not None:
@@ -313,6 +317,79 @@ def add_objective_decomposition_to_sqlite(filename: str, model: pyo.ConcreteMode
 
     except Exception as e:
         printer.error(f"Failed to add objective decomposition: {e}")
+        import traceback
+        traceback.print_exc()
+    finally:
+        cnx.close()
+
+
+def _terms_to_string(expr) -> str:
+    """Readable sum of an expression's terms, e.g. 'vGenP[rp01,k0001,g1] - 0.9*vConsump[rp01,k0001,g1] + 5'."""
+    from pyomo.repn import generate_standard_repn
+
+    repn = generate_standard_repn(expr, quadratic=False)
+    if not repn.is_linear():
+        return str(expr)  # E.g. SOCP constraints
+
+    terms = [(coef, var.name) for coef, var in zip(repn.linear_coefs, repn.linear_vars)]
+    if repn.constant != 0 or not terms:
+        terms.append((repn.constant, None))
+
+    result = ""
+    for coef, name in terms:
+        if result:
+            result += " - " if coef < 0 else " + "
+        elif coef < 0:
+            result += "-"
+        if name is None:
+            result += f"{abs(coef):.10g}"
+        else:
+            result += name if abs(coef) == 1 else f"{abs(coef):.10g}*{name}"
+    return result
+
+
+def add_constraints_to_sqlite(filename: str, model: pyo.ConcreteModel) -> None:
+    """
+    Add all active constraints and all named expressions to SQLite database (table 'constraints', one row per index).
+
+    Columns:
+    - constr_name, constr_index: Name of the constraint/expression and its index
+    - lb, ub: Bounds (NULL if unbounded, always NULL for expressions)
+    - value: Value of the terms at the current solution (NULL if a variable has no value)
+    - terms: The terms as a string. Pyomo moves all variables to one side, so lb <= terms <= ub.
+             Fixed variables are included in the constant.
+
+    :param filename: Path to the SQLite database file
+    :param model: Pyomo model
+    :return: None
+    """
+    cnx = sqlite3.connect(filename)
+
+    try:
+        rows = []
+        for data in model.component_data_objects((pyo.Constraint, pyo.Expression), active=True):
+            is_constraint = data.ctype is pyo.Constraint
+            expr = data.body if is_constraint else data.expr
+            if expr is None:  # Expression without content
+                continue
+            rows.append((
+                data.parent_component().name,
+                str(data.index()),
+                data.lb if is_constraint else None,
+                data.ub if is_constraint else None,
+                pyo.value(expr, exception=False),
+                _terms_to_string(expr),
+            ))
+
+        df = pd.DataFrame(rows, columns=['constr_name', 'constr_index', 'lb', 'ub', 'value', 'terms'])
+        df = df.astype({'lb': float, 'ub': float, 'value': float})
+        df.to_sql('constraints', cnx, if_exists='replace', index=False)
+
+        cnx.commit()
+        printer.information(f"Added constraints and expressions to SQLite ({len(df)} rows)")
+
+    except Exception as e:
+        printer.error(f"Failed to add constraints: {e}")
         import traceback
         traceback.print_exc()
     finally:
