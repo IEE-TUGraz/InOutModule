@@ -49,6 +49,8 @@ All Excel files in `data_folder` are read automatically. Any `d*` parameter can 
 | `dPower_VRES`          | none            | `Power_VRES.xlsx`            |
 | `dPower_Storage`       | none            | `Power_Storage.xlsx`         |
 | `dPower_Demand`        | rp + k          | `Power_Demand.xlsx`          |
+| `dPower_DemandNonDeferrable` | rp + k    | `Power_DemandNonDeferrable.xlsx` (only if `pEnableDSM`) |
+| `dPower_DemandSideManagementPerNode` | none | `Power_DemandSideManagementPerNode.xlsx` (only if `pEnableDSM`) |
 | `dPower_VRESProfiles`  | rp + k          | `Power_VRESProfiles.xlsx`    |
 | `dPower_Inflows`       | rp + k          | `Power_Inflows.xlsx`         |
 | `dPower_ImportExport`  | rp + k          | `Power_ImportExport.xlsx`    |
@@ -104,3 +106,20 @@ All input Excel files follow a versioned multi-sheet format:
 - Cell `C2` on each sheet contains a version specifier (e.g., `v0.1.0`); mismatches produce a warning.
 
 See `changelog-LEGOExcels.md` for version history of the Excel format.
+
+### Demand-Side Management (DSM) Files
+
+Both files are read if `pEnableDSM` is `Yes` in `Power_Parameters.xlsx`, and a missing file is then an error. If it is `No`, the files are ignored and both attributes are `None`. The `pEnableDSM` row itself is mandatory.
+
+**`Power_DemandNonDeferrable.xlsx`** (`v0.0.1`): the part of the demand that cannot be shifted. Same layout as `Power_Demand.xlsx`, i.e., one row per `rp` and node `i`, and one column per timestep `k`, in MW. It is a share of `Power_Demand.xlsx`, not an addition to it: the flexible demand is `max(0, Power_Demand - Power_DemandNonDeferrable)`. It must cover the same `rp`, `k` and `i` as `Power_Demand.xlsx`.
+
+**`Power_DemandSideManagementPerNode.xlsx`** (`v0.0.1`): shifting parameters, one row per node. Rows with an entry in `excl` are skipped.
+
+| Column                      | Unit             | Description                                             |
+|-----------------------------|------------------|---------------------------------------------------------|
+| `i`                         | –                | Name of the node (index)                                |
+| `ShiftCost`                 | €/(MW\*timestep) | Cost of shifting demand per MW per timestep             |
+| `MaximumShift`              | timesteps        | Maximum number of timesteps by which demand can shift   |
+| `dataPackage`, `dataSource` | –                | Origin of the data                                      |
+
+If nodes are merged (single-node representation, `SN`), the merged node gets the demand-weighted average `ShiftCost` and the smallest `MaximumShift` of its nodes.

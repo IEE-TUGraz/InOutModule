@@ -28,6 +28,7 @@ class CaseStudy:
     rp_only_dependent_dataframes: list[str] = ["dPower_WeightsRP"]
     k_only_dependent_dataframes: list[str] = ["dPower_WeightsK"]
     non_time_dependent_dataframes: list[str] = ["dPower_BusInfo",
+                                                "dPower_DemandSideManagementPerNode",
                                                 "dPower_Network",
                                                 "dPower_Storage",
                                                 "dPower_ThermalGen",
@@ -57,6 +58,7 @@ class CaseStudy:
                  power_vres_file: str = "Power_VRES.xlsx", dPower_VRES: pd.DataFrame = None,
                  power_demand_file: str = "Power_Demand.xlsx", dPower_Demand: pd.DataFrame = None,
                  power_demand_nondeferrable_file: str = "Power_DemandNonDeferrable.xlsx", dPower_DemandNonDeferrable: pd.DataFrame = None,
+                 power_demand_side_management_per_node_file: str = "Power_DemandSideManagementPerNode.xlsx", dPower_DemandSideManagementPerNode: pd.DataFrame = None,
                  power_inflows_file: str = "Power_Inflows.xlsx", dPower_Inflows: pd.DataFrame = None,
                  power_vresprofiles_file: str = "Power_VRESProfiles.xlsx", dPower_VRESProfiles: pd.DataFrame = None,
                  power_storage_file: str = "Power_Storage.xlsx", dPower_Storage: pd.DataFrame = None,
@@ -106,6 +108,7 @@ class CaseStudy:
         self.power_network_file = power_network_file
         self.power_demand_file = power_demand_file
         self.power_demand_nondeferrable_file = power_demand_nondeferrable_file
+        self.power_demand_side_management_per_node_file = power_demand_side_management_per_node_file
         self.power_hindex_file = power_hindex_file
         self.power_weightsk_file = power_weightsk_file
 
@@ -124,11 +127,6 @@ class CaseStudy:
             tasks.append(("dPower_Demand", ExcelReader.get_Power_Demand, (self.data_folder + self.power_demand_file,)))
         else:
             self.dPower_Demand = dPower_Demand
-
-        if dPower_DemandNonDeferrable is None:
-            tasks.append(("dPower_DemandNonDeferrable", ExcelReader.get_Power_DemandNonDeferrable, (self.data_folder + self.power_demand_nondeferrable_file,)))
-        else:
-            self.dPower_DemandNonDeferrable = dPower_DemandNonDeferrable
 
         if dPower_Hindex is None:
             tasks.append(("dPower_Hindex", ExcelReader.get_Power_Hindex, (self.data_folder + self.power_hindex_file,)))
@@ -183,6 +181,22 @@ class CaseStudy:
                 self.dPower_ImportExport = dPower_ImportExport
         else:
             self.dPower_ImportExport = None
+
+        if self.dPower_Parameters["pEnableDSM"]:
+            self.power_demand_nondeferrable_file = power_demand_nondeferrable_file
+            if dPower_DemandNonDeferrable is None:
+                tasks.append(("dPower_DemandNonDeferrable", ExcelReader.get_Power_DemandNonDeferrable, (self.data_folder + self.power_demand_nondeferrable_file,)))
+            else:
+                self.dPower_DemandNonDeferrable = dPower_DemandNonDeferrable
+
+            self.power_demand_side_management_per_node_file = power_demand_side_management_per_node_file
+            if dPower_DemandSideManagementPerNode is None:
+                tasks.append(("dPower_DemandSideManagementPerNode", ExcelReader.get_Power_DemandSideManagementPerNode, (self.data_folder + self.power_demand_side_management_per_node_file,)))
+            else:
+                self.dPower_DemandSideManagementPerNode = dPower_DemandSideManagementPerNode
+        else:
+            self.dPower_DemandNonDeferrable = None
+            self.dPower_DemandSideManagementPerNode = None
 
         # --- Execute Tasks (Parallel or Sequential) ---
         if parallel_read and len(tasks) > 0:
@@ -344,7 +358,10 @@ class CaseStudy:
         self.scale_dPower_Parameters()
         self.scale_dPower_Network()
         self.scale_dPower_Demand()
-        self.scale_dPower_DemandNonDeferrable()
+
+        if self.dPower_Parameters["pEnableDSM"]:
+            self.scale_dPower_DemandNonDeferrable()
+            self.scale_dPower_DemandSideManagementPerNode()
 
         if self.dPower_Parameters["pEnableThermalGen"]:
             self.scale_dPower_ThermalGen()
@@ -391,6 +408,9 @@ class CaseStudy:
 
     def scale_dPower_DemandNonDeferrable(self):
         self.dPower_DemandNonDeferrable["value"] *= self.power_scaling_factor
+
+    def scale_dPower_DemandSideManagementPerNode(self):
+        self.dPower_DemandSideManagementPerNode["ShiftCost"] *= self.cost_scaling_factor
 
     def scale_dPower_ThermalGen(self):
         self.dPower_ThermalGen['EFOR'] = self.dPower_ThermalGen['EFOR'].fillna(0)  # Fill NaN values with 0 for EFOR
@@ -522,9 +542,7 @@ class CaseStudy:
         dPower_Parameters = dPower_Parameters.dropna(how="all")
         dPower_Parameters = dPower_Parameters.set_index('General')
 
-        self.yesNo_to_bool(dPower_Parameters, ['pEnableChDisPower', 'pFixStInterResToIniReserve', 'pEnableSoftLineLoadLimits', 'pEnableThermalGen', 'pEnableVRES', 'pEnableStorage', 'pEnablePowerImportExport', 'pEnableSOCP'])
-        if 'pEnableDSM' in dPower_Parameters.index:
-            self.yesNo_to_bool(dPower_Parameters, ['pEnableDSM'])
+        self.yesNo_to_bool(dPower_Parameters, ['pEnableChDisPower', 'pFixStInterResToIniReserve', 'pEnableSoftLineLoadLimits', 'pEnableThermalGen', 'pEnableVRES', 'pEnableStorage', 'pEnablePowerImportExport', 'pEnableSOCP', 'pEnableDSM'])
 
         # Transform to make it easier to access values
         dPower_Parameters = dPower_Parameters.drop(dPower_Parameters.columns[1:], axis=1)  # Drop all columns but "Value" (rest is just for information in the Excel)
@@ -644,6 +662,73 @@ class CaseStudy:
 
         printer.information(f"Technical representation set to {tec_repr} for {set_lines} cross zone lines.")
 
+    @staticmethod
+    def _merge_demand_buses(dPower_Demand: pd.DataFrame, bus_to_merged_bus: dict[str, str]) -> pd.DataFrame:
+        """
+        Sum up the demand of all buses that are merged into the same new bus. Works for every table with the structure of dPower_Demand.
+        :param dPower_Demand: Demand table (indexed by rp, k, i), e.g., dPower_Demand or dPower_DemandNonDeferrable.
+        :param bus_to_merged_bus: Mapping of each merged bus to the name of its new bus.
+        :return: New demand table with merged buses.
+        """
+        demand = dPower_Demand.reset_index()
+
+        # Group by integer codes (faster than by bus names)
+        bus_codes, buses = pd.factorize(demand['i'])
+        new_buses = buses.map(lambda bus: bus_to_merged_bus.get(bus, bus))
+        sorted_new_buses = pd.Index(sorted(set(new_buses)))  # Codes in sorted order, so that the resulting index is sorted by bus name
+        demand['i'] = sorted_new_buses.get_indexer(new_buses)[bus_codes]  # Fancy numpy indexing
+        grouped_demand = demand.groupby(['rp', 'k', 'i'])
+        merged_demand = grouped_demand[['value']].sum()
+
+        # Metadata is joined per (new) bus instead of per (rp, k, i) - unmerged buses keep their values
+        is_merged_bus = sorted_new_buses.isin(set(bus_to_merged_bus.values()))
+        merged_rows = demand[is_merged_bus[demand['i'].to_numpy()]]
+        for column, prefix in [('dataPackage', 'merged-'), ('dataSource', 'merged-'), ('scenario', '')]:  # Joined scenarios would probably fail later (which is good - then we know, something isn't right!)
+            merged_values = merged_rows.groupby('i')[column].unique().map(lambda v: prefix + '-'.join(str(x) for x in v))
+            merged_demand[column] = grouped_demand[column].first()
+            merged_bus_rows = merged_demand.index.get_level_values('i').isin(merged_values.index)
+            merged_demand.loc[merged_bus_rows, column] = merged_demand.index.get_level_values('i')[merged_bus_rows].map(merged_values)
+
+        merged_demand.index = merged_demand.index.set_levels(sorted_new_buses[merged_demand.index.levels[2]], level='i')
+        return merged_demand[['value', 'dataPackage', 'dataSource', 'scenario']]
+
+    @staticmethod
+    def _merge_demand_side_management_buses(dPower_DemandSideManagementPerNode: pd.DataFrame, dPower_Demand: pd.DataFrame, bus_to_merged_bus: dict[str, str]) -> pd.DataFrame:
+        """
+        Merge the DSM parameters of all buses that are merged into the same new bus: 'ShiftCost' is averaged (weighted by the total demand of each bus),
+        'MaximumShift' is the minimum of all buses (so that no demand can be shifted further than allowed at its original bus).
+        :param dPower_DemandSideManagementPerNode: DSM parameters per bus (indexed by i).
+        :param dPower_Demand: Demand table (indexed by rp, k, i) BEFORE merging its buses, used for the weights.
+        :param bus_to_merged_bus: Mapping of each merged bus to the name of its new bus.
+        :return: New table with merged buses (unmerged buses keep their values).
+        """
+        is_merged_bus = dPower_DemandSideManagementPerNode.index.isin(bus_to_merged_bus.keys())
+        total_demand = dPower_Demand.groupby(['i', 'scenario'])['value'].sum()
+
+        merged_rows = []
+        rows_to_merge = dPower_DemandSideManagementPerNode[is_merged_bus].reset_index()
+        for (new_bus_name, scenario), rows in rows_to_merge.groupby([rows_to_merge['i'].map(bus_to_merged_bus), 'scenario'], sort=False):
+            weights = total_demand.reindex(pd.MultiIndex.from_product([rows['i'], [scenario]])).fillna(0).to_numpy()
+            if weights.sum() == 0:  # No demand at any of the buses
+                weights = np.ones(len(rows))
+
+            merged_row = {column: np.nan for column in dPower_DemandSideManagementPerNode.columns}
+            merged_row.update({'i': new_bus_name, 'scenario': scenario,
+                               'ShiftCost': np.average(rows['ShiftCost'], weights=weights),
+                               'MaximumShift': rows['MaximumShift'].min()})
+            for column in ['dataPackage', 'dataSource']:
+                values = rows[column].dropna().unique()
+                if len(values) > 0:
+                    merged_row[column] = "merged-" + "-".join(str(v) for v in values)
+            merged_rows.append(merged_row)
+
+        if len(merged_rows) == 0:
+            return dPower_DemandSideManagementPerNode
+
+        merged = pd.DataFrame(merged_rows).set_index('i')[dPower_DemandSideManagementPerNode.columns]
+        unmerged = dPower_DemandSideManagementPerNode[~is_merged_bus]
+        return pd.concat([unmerged, merged]) if len(unmerged) > 0 else merged
+
     def merge_single_node_buses(self, inplace: bool = True) -> typing.Optional[typing.Self]:
         """
         Merge all buses that are only connected via single-node connections (i.e., "SN" technical representation) into one bus.
@@ -681,27 +766,11 @@ class CaseStudy:
         bus_order = {str(bus): position for position, bus in enumerate(cs.dPower_BusInfo.index)}
         bus_groups = sorted((sorted(group) for group in groups.values()), key=lambda group: min(bus_order[bus] for bus in group))
 
-        bus_to_merged_bus = {}  # Mapping of each merged bus to the name of its new bus (used for dPower_Demand after the loop)
+        bus_to_merged_bus = {}  # Mapping of each merged bus to the name of its new bus (used for the demand tables after the loop)
         for connected_buses in bus_groups:
             # Name contains at most 5 bus names (otherwise names get too long, e.g., for Gurobi's 255-character limit)
             new_bus_name = "merged-" + "-".join(connected_buses[:5]) + (f"+{len(connected_buses) - 5}more" if len(connected_buses) > 5 else "")  # Add "+Nmore" suffix if more than 5 buses are merged
             bus_to_merged_bus.update({bus: new_bus_name for bus in connected_buses})
-
-            #####
-
-            # Adapt dPower_DemandNonDeferrable
-            cs.dPower_DemandNonDeferrable = cs.dPower_DemandNonDeferrable.reset_index()
-            mask = cs.dPower_DemandNonDeferrable['i'].isin(connected_buses)  # Create mask for rows to be unified
-            cs.dPower_DemandNonDeferrable.loc[mask, 'i'] = new_bus_name  # Update bus names
-            aggregation_methods_power_demand_nondeferrable = {
-                'value': 'sum',
-                'dataPackage': lambda v: f"merged-{'-'.join(v.unique())}",
-                'dataSource': lambda v: f"merged-{'-'.join(v.unique())}",
-                'scenario': lambda v: '-'.join(v.unique())  # If there are multiple scenarios, this would probably fail later (which is good - then we know, something isn't right!)
-            }
-            cs.dPower_DemandNonDeferrable = cs.dPower_DemandNonDeferrable.groupby(['rp', 'k', 'i']).agg(aggregation_methods_power_demand_nondeferrable)
-
-            #####
 
             ### Adapt dPower_BusInfo
             dPower_BusInfo_entry = cs.dPower_BusInfo.loc[connected_buses]  # Entry for the new bus
@@ -780,29 +849,15 @@ class CaseStudy:
             if hasattr(cs, "dPower_Storage"):
                 cs.dPower_Storage.loc[cs.dPower_Storage['i'].isin(connected_buses), 'i'] = new_bus_name
 
-        # Adapt dPower_Demand (once for all groups, since dPower_Demand can be very large)
+        # Adapt demand tables (once for all groups, since they can be very large)
         if len(bus_to_merged_bus) > 0:
-            demand = cs.dPower_Demand.reset_index()
+            if getattr(cs, "dPower_DemandSideManagementPerNode", None) is not None:  # Only available if DSM is enabled; has to happen before merging dPower_Demand (used for weights)
+                cs.dPower_DemandSideManagementPerNode = cs._merge_demand_side_management_buses(cs.dPower_DemandSideManagementPerNode, cs.dPower_Demand, bus_to_merged_bus)
 
-            # Group by integer codes (faster than by bus names)
-            bus_codes, buses = pd.factorize(demand['i'])
-            new_buses = buses.map(lambda bus: bus_to_merged_bus.get(bus, bus))
-            sorted_new_buses = pd.Index(sorted(set(new_buses)))  # Codes in sorted order, so that the resulting index is sorted by bus name
-            demand['i'] = sorted_new_buses.get_indexer(new_buses)[bus_codes]  # Fancy numpy indexing
-            grouped_demand = demand.groupby(['rp', 'k', 'i'])
-            merged_demand = grouped_demand[['value']].sum()
+            cs.dPower_Demand = cs._merge_demand_buses(cs.dPower_Demand, bus_to_merged_bus)
 
-            # Metadata is joined per (new) bus instead of per (rp, k, i) - unmerged buses keep their values
-            is_merged_bus = sorted_new_buses.isin(set(bus_to_merged_bus.values()))
-            merged_rows = demand[is_merged_bus[demand['i'].to_numpy()]]
-            for column, prefix in [('dataPackage', 'merged-'), ('dataSource', 'merged-'), ('scenario', '')]:  # Joined scenarios would probably fail later (which is good - then we know, something isn't right!)
-                merged_values = merged_rows.groupby('i')[column].unique().map(lambda v: prefix + '-'.join(str(x) for x in v))
-                merged_demand[column] = grouped_demand[column].first()
-                merged_bus_rows = merged_demand.index.get_level_values('i').isin(merged_values.index)
-                merged_demand.loc[merged_bus_rows, column] = merged_demand.index.get_level_values('i')[merged_bus_rows].map(merged_values)
-
-            merged_demand.index = merged_demand.index.set_levels(sorted_new_buses[merged_demand.index.levels[2]], level='i')
-            cs.dPower_Demand = merged_demand[['value', 'dataPackage', 'dataSource', 'scenario']]
+            if getattr(cs, "dPower_DemandNonDeferrable", None) is not None:  # Only available if DSM is enabled
+                cs.dPower_DemandNonDeferrable = cs._merge_demand_buses(cs.dPower_DemandNonDeferrable, bus_to_merged_bus)
 
         return cs if not inplace else None
 
@@ -1057,14 +1112,16 @@ class CaseStudy:
 
         scenario_names = caseStudy.dGlobal_Scenarios.index.tolist()
 
-        all_demand = []
+        # Demand tables to be transformed (dPower_DemandNonDeferrable is only available if DSM is enabled)
+        demand_flat = {df_name: getattr(caseStudy, df_name).reset_index() for df_name in ["dPower_Demand", "dPower_DemandNonDeferrable"] if getattr(caseStudy, df_name, None) is not None}
+
+        all_demand = {df_name: [] for df_name in demand_flat}
         all_vresprofiles = []
         all_inflows = []
         all_hindex = []
         all_weightsk = []
         all_weightsrp = []
 
-        demand_flat = caseStudy.dPower_Demand.reset_index()
         vres_flat = caseStudy.dPower_VRESProfiles.reset_index() if hasattr(caseStudy, 'dPower_VRESProfiles') and caseStudy.dPower_VRESProfiles is not None else None
         inflows_flat = caseStudy.dPower_Inflows.reset_index() if hasattr(caseStudy, 'dPower_Inflows') and caseStudy.dPower_Inflows is not None else None
 
@@ -1075,10 +1132,11 @@ class CaseStudy:
             scen_hindex['new_p'] = [f"h{i + 1:0>4}" for i in range(num_hours)]
 
             # Demand: merge each original (rp, k) with the buses that have that (rp, k)
-            demand_scen = demand_flat[demand_flat['scenario'] == scenario][['rp', 'k', 'i', 'value']]
-            m = scen_hindex[['rp', 'k', 'new_k']].merge(demand_scen, on=['rp', 'k'])
-            all_demand.append(pd.DataFrame({'rp': 'rp01', 'k': m['new_k'], 'i': m['i'], 'value': m['value'],
-                                            'scenario': scenario, 'id': None, 'dataPackage': None, 'dataSource': None}))
+            for df_name, df in demand_flat.items():
+                demand_scen = df[df['scenario'] == scenario][['rp', 'k', 'i', 'value']]
+                m = scen_hindex[['rp', 'k', 'new_k']].merge(demand_scen, on=['rp', 'k'])
+                all_demand[df_name].append(pd.DataFrame({'rp': 'rp01', 'k': m['new_k'], 'i': m['i'], 'value': m['value'],
+                                                         'scenario': scenario, 'id': None, 'dataPackage': None, 'dataSource': None}))
 
             # VRESProfiles
             if vres_flat is not None:
@@ -1120,7 +1178,8 @@ class CaseStudy:
             # WeightsRP
             all_weightsrp.append({'rp': 'rp01', 'id': None, 'pWeight_rp': 1, 'dataPackage': None, 'dataSource': None, 'scenario': scenario})
 
-        caseStudy.dPower_Demand = pd.concat(all_demand).set_index(['rp', 'k', 'i'])
+        for df_name, demand_per_scenario in all_demand.items():
+            setattr(caseStudy, df_name, pd.concat(demand_per_scenario).set_index(['rp', 'k', 'i']))
 
         if all_vresprofiles:
             caseStudy.dPower_VRESProfiles = pd.concat(all_vresprofiles).set_index(['rp', 'k', 'g'])
@@ -1207,13 +1266,12 @@ class CaseStudy:
             ]
             remaining_storage_gens = set(case_study.dPower_Storage.index)
 
-        # Filter Demand
-        demand_reset = case_study.dPower_Demand.reset_index()
-        case_study.dPower_Demand = demand_reset[
-            demand_reset['i'].astype(str).isin(remaining_buses)
-        ]
-        case_study.dPower_Demand['i'] = case_study.dPower_Demand['i'].astype(str)
-        case_study.dPower_Demand.set_index(['rp', 'k', 'i'], inplace=True)
+        # Filter Demand (dPower_DemandNonDeferrable is only available if DSM is enabled)
+        for df_name in ["dPower_Demand", "dPower_DemandNonDeferrable"]:
+            if getattr(case_study, df_name, None) is not None:
+                demand_reset = getattr(case_study, df_name).reset_index()
+                demand_reset['i'] = demand_reset['i'].astype(str)
+                setattr(case_study, df_name, demand_reset[demand_reset['i'].isin(remaining_buses)].set_index(['rp', 'k', 'i']))
 
         # Filter VRESProfiles by remaining VRES generator IDs
         if hasattr(case_study, 'dPower_VRESProfiles') and case_study.dPower_VRESProfiles is not None:

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import sys
 import time
 import xml.etree.ElementTree as ET
 from copy import copy, deepcopy
@@ -12,6 +13,9 @@ import openpyxl
 import pandas as pd
 import pyomo.core
 from openpyxl.utils.dataframe import dataframe_to_rows
+
+if __name__ == "__main__":  # Running this file directly only puts InOutModule/ on the path, but "InOutModule.*" imports need its parent
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import ExcelReader
 import TableDefinition
@@ -254,7 +258,10 @@ class ExcelWriter:
         self.write_Global_Scenarios(cs.dGlobal_Scenarios, folder_path)
         self.write_Power_BusInfo(cs.dPower_BusInfo, folder_path)
         self.write_Power_Demand(cs.dPower_Demand, folder_path)
-        self.write_Power_DemandNonDeferrable(cs.dPower_DemandNonDeferrable, folder_path)
+        if getattr(cs, "dPower_DemandNonDeferrable", None) is not None:
+            self.write_Power_DemandNonDeferrable(cs.dPower_DemandNonDeferrable, folder_path)
+        if getattr(cs, "dPower_DemandSideManagementPerNode", None) is not None:
+            self.write_Power_DemandSideManagementPerNode(cs.dPower_DemandSideManagementPerNode, folder_path)
         self.write_Power_Hindex(cs.dPower_Hindex, folder_path)
         if getattr(cs, "dPower_Inflows", None) is not None:
             self.write_Power_Inflows(cs.dPower_Inflows, folder_path)
@@ -325,8 +332,18 @@ class ExcelWriter:
         :param folder_path: Path to the folder where the Excel file will be saved.
         :return: None
         """
-        
+
         self._write_Excel_from_definition(dPower_DemandNonDeferrable, folder_path, "Power_DemandNonDeferrable")
+
+    def write_Power_DemandSideManagementPerNode(self, dPower_DemandSideManagementPerNode: pd.DataFrame, folder_path: str) -> None:
+        """
+        Write the dPower_DemandSideManagementPerNode DataFrame to an Excel file in LEGO format.
+        :param dPower_DemandSideManagementPerNode: DataFrame containing the dPower_DemandSideManagementPerNode data.
+        :param folder_path: Path to the folder where the Excel file will be saved.
+        :return: None
+        """
+
+        self._write_Excel_from_definition(dPower_DemandSideManagementPerNode, folder_path, "Power_DemandSideManagementPerNode")
 
     def write_Power_Demand_KInRows(self, dPower_Demand_KInRows: pd.DataFrame, folder_path: str) -> None:
         """
@@ -548,6 +565,7 @@ if __name__ == "__main__":
         ("Power_BusInfo", f"{args.caseStudyFolder}Power_BusInfo.xlsx", ExcelReader.get_Power_BusInfo, ew.write_Power_BusInfo),
         ("Power_Demand", f"{args.caseStudyFolder}Power_Demand.xlsx", ExcelReader.get_Power_Demand, ew.write_Power_Demand),
         ("Power_DemandNonDeferrable", f"{args.caseStudyFolder}Power_DemandNonDeferrable.xlsx", ExcelReader.get_Power_DemandNonDeferrable, ew.write_Power_DemandNonDeferrable),
+        ("Power_DemandSideManagementPerNode", f"{args.caseStudyFolder}Power_DemandSideManagementPerNode.xlsx", ExcelReader.get_Power_DemandSideManagementPerNode, ew.write_Power_DemandSideManagementPerNode),
         ("Power_Demand_KInRows", f"{args.caseStudyFolder}Power_Demand_KInRows.xlsx", ExcelReader.get_Power_Demand_KInRows, ew.write_Power_Demand_KInRows),
         ("Power_Hindex", f"{args.caseStudyFolder}Power_Hindex.xlsx", ExcelReader.get_Power_Hindex, ew.write_Power_Hindex),
         ("Power_ImportExport", f"{args.caseStudyFolder}Power_ImportExport.xlsx", ExcelReader.get_Power_ImportExport, ew.write_Power_ImportExport),
@@ -561,7 +579,7 @@ if __name__ == "__main__":
         ("Power_VRESProfiles_KInRows", f"{args.caseStudyFolder}Power_VRESProfiles_KInRows.xlsx", ExcelReader.get_Power_VRESProfiles_KInRows, ew.write_Power_VRESProfiles_KInRows),
         ("Power_WeightsK", f"{args.caseStudyFolder}Power_WeightsK.xlsx", ExcelReader.get_Power_WeightsK, ew.write_Power_WeightsK),
         ("Power_WeightsRP", f"{args.caseStudyFolder}Power_WeightsRP.xlsx", ExcelReader.get_Power_WeightsRP, ew.write_Power_WeightsRP),
-        ("Power_Wind_TechnicalDetails", f"{args.caseStudyFolder}Power_Wind_TechnicalDetails.xlsx", ExcelReader.get_Power_Wind_TechnicalDetails, ew.write_Power_Wind_TechnicalDetails)
+        ("Power_Wind_TechnicalDetails", f"{args.caseStudyFolder}Power_Wind_TechnicalDetails.xlsx", ExcelReader.get_Power_Wind_TechnicalDetails, ew.write_Power_Wind_TechnicalDetails),
     ]
 
     files_different = []

@@ -76,9 +76,9 @@
                 <Column id="dataSource" scenarioDependent="True"/>
                 <PivotColumn id="demand_by_k" scenarioDependent="True"/>
             </Columns>
-            </TableDefinition>
+        </TableDefinition>
         <TableDefinition id="Power_DemandNonDeferrable">
-            <Version>v0.0.0</Version>
+            <Version>v0.0.1</Version>
             <TableHeader>Power - Demand Non-Deferrable</TableHeader>
             <DescriptionRowHeight>30.0</DescriptionRowHeight>
             <Columns>
@@ -89,6 +89,20 @@
                 <Column id="dataPackage" scenarioDependent="True"/>
                 <Column id="dataSource" scenarioDependent="True"/>
                 <PivotColumn id="demand_by_k" scenarioDependent="True"/>
+            </Columns>
+        </TableDefinition>
+        <TableDefinition id="Power_DemandSideManagementPerNode">
+            <Version>v0.0.1</Version>
+            <TableHeader>Power - Demand Side Management Information per Node</TableHeader>
+            <DescriptionRowHeight>45.0</DescriptionRowHeight>
+            <Columns>
+                <Column id="excl" scenarioDependent="True"/>
+                <Column id="id" scenarioDependent="True"/>
+                <Column id="i" scenarioDependent="False"/>
+                <Column id="ShiftCost" scenarioDependent="True"/>
+                <Column id="MaximumShift" scenarioDependent="True"/>
+                <Column id="dataPackage" scenarioDependent="True"/>
+                <Column id="dataSource" scenarioDependent="True"/>
             </Columns>
         </TableDefinition>
         <TableDefinition id="Power_Demand_KInRows">
@@ -615,6 +629,13 @@
             <ColumnWidth>15.0</ColumnWidth>
             <CellStyle>rightFloat1</CellStyle>
         </Column>
+        <Column id="MaximumShift">
+            <ReadableName>MaximumShift</ReadableName>
+            <Description>Maximum number of timesteps for the shift</Description>
+            <Unit>[timesteps]</Unit>
+            <ColumnWidth>30.0</ColumnWidth>
+            <CellStyle>rightInt</CellStyle>
+        </Column>
         <Column id="MaxInvest">
             <ReadableName>MaxInvest</ReadableName>
             <Description>Maximum number of units that can be invested in</Description>
@@ -871,6 +892,13 @@
             <ReadableName>Self Discharge</ReadableName>
             <Description>Self discharge of the storage unit</Description>
             <Unit>[%, 0-1]</Unit>
+            <ColumnWidth>20.0</ColumnWidth>
+            <CellStyle>rightFloat2</CellStyle>
+        </Column>
+        <Column id="ShiftCost">
+            <ReadableName>ShiftCost</ReadableName>
+            <Description>Cost of shifting demand per MW per timestep</Description>
+            <Unit>[€/(MW*timestep)]</Unit>
             <ColumnWidth>20.0</ColumnWidth>
             <CellStyle>rightFloat2</CellStyle>
         </Column>

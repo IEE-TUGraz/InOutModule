@@ -3,10 +3,9 @@ import zipfile
 
 import openpyxl
 import pandas as pd
+from InOutModule.printer import Printer
 from openpyxl import load_workbook
 from openpyxl.utils.cell import get_column_letter
-
-from InOutModule.printer import Printer
 
 printer = Printer.getInstance()
 
@@ -177,6 +176,7 @@ def get_Power_Demand(excel_file_path: str, keep_excluded_entries: bool = False, 
 
     return dPower_Demand
 
+
 def get_Power_DemandNonDeferrable(excel_file_path: str, keep_excluded_entries: bool = False, fail_on_wrong_version: bool = False) -> pd.DataFrame:
     """
     Read the dPower_DemandNonDeferrable data from the Excel file.
@@ -185,12 +185,25 @@ def get_Power_DemandNonDeferrable(excel_file_path: str, keep_excluded_entries: b
     :param fail_on_wrong_version: If True, raise an error if the version of the Excel file does not match the expected version
     :return: dPower_DemandNonDeferrable
     """
-    dPower_DemandNonDeferrable = __read_pivoted_file(excel_file_path, "v0.1.4", ['rp', 'k', 'i'], 'k', ['rp', 'i', 'dataPackage', 'dataSource', 'id'], False, False, fail_on_wrong_version)
+    dPower_DemandNonDeferrable = __read_pivoted_file(excel_file_path, "v0.0.1", ['rp', 'k', 'i'], 'k', ['rp', 'i', 'dataPackage', 'dataSource', 'id'], False, False, fail_on_wrong_version)
 
     if keep_excluded_entries:
         printer.warning("'keep_excluded_entries' is set for 'get_Power_DemandNonDeferrable', although nothing is excluded anyway - please check if this is intended.")
 
     return dPower_DemandNonDeferrable
+
+
+def get_Power_DemandSideManagementPerNode(excel_file_path: str, keep_excluded_entries: bool = False, fail_on_wrong_version: bool = False) -> pd.DataFrame:
+    """
+    Read the dPower_DemandSideManagementPerNode data from the Excel file.
+    :param excel_file_path: Path to the Excel file
+    :param keep_excluded_entries: Unused but kept for compatibility with other functions
+    :param fail_on_wrong_version: If True, raise an error if the version of the Excel file does not match the expected version
+    :return: dPower_DemandSideManagementPerNode
+    """
+    dPower_DemandSideManagementPerNode = __read_non_pivoted_file(excel_file_path, "v0.0.1", ["i"], True, keep_excluded_entries, fail_on_wrong_version)
+
+    return dPower_DemandSideManagementPerNode
 
 
 def get_Power_Demand_KInRows(excel_file_path: str, keep_excluded_entries: bool = False, fail_on_wrong_version: bool = False) -> pd.DataFrame:
