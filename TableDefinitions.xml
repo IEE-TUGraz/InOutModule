@@ -76,6 +76,20 @@
                 <Column id="dataSource" scenarioDependent="True"/>
                 <PivotColumn id="demand_by_k" scenarioDependent="True"/>
             </Columns>
+            </TableDefinition>
+        <TableDefinition id="Power_DemandNonDeferrable">
+            <Version>v0.0.0</Version>
+            <TableHeader>Power - Demand Non-Deferrable</TableHeader>
+            <DescriptionRowHeight>30.0</DescriptionRowHeight>
+            <Columns>
+                <Column id="NOEXCL" scenarioDependent="False"/>
+                <Column id="id" scenarioDependent="True"/>
+                <Column id="rp" scenarioDependent="False"/>
+                <Column id="i" scenarioDependent="False"/>
+                <Column id="dataPackage" scenarioDependent="True"/>
+                <Column id="dataSource" scenarioDependent="True"/>
+                <PivotColumn id="demand_by_k" scenarioDependent="True"/>
+            </Columns>
         </TableDefinition>
         <TableDefinition id="Power_Demand_KInRows">
             <Version>v0.1.4</Version>

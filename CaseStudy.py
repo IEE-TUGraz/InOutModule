@@ -20,6 +20,7 @@ printer = Printer.getInstance()
 class CaseStudy:
     # Lists of dataframes based on their dependencies - every table should only be present in one of these lists
     rpk_dependent_dataframes: list[str] = ["dPower_Demand",
+                                           "dPower_DemandNonDeferrable",
                                            "dPower_Hindex",
                                            "dPower_ImportExport",
                                            "dPower_Inflows",
@@ -55,6 +56,7 @@ class CaseStudy:
                  power_thermalgen_file: str = "Power_ThermalGen.xlsx", dPower_ThermalGen: pd.DataFrame = None,
                  power_vres_file: str = "Power_VRES.xlsx", dPower_VRES: pd.DataFrame = None,
                  power_demand_file: str = "Power_Demand.xlsx", dPower_Demand: pd.DataFrame = None,
+                 power_demand_nondeferrable_file: str = "Power_DemandNonDeferrable.xlsx", dPower_DemandNonDeferrable: pd.DataFrame = None,
                  power_inflows_file: str = "Power_Inflows.xlsx", dPower_Inflows: pd.DataFrame = None,
                  power_vresprofiles_file: str = "Power_VRESProfiles.xlsx", dPower_VRESProfiles: pd.DataFrame = None,
                  power_storage_file: str = "Power_Storage.xlsx", dPower_Storage: pd.DataFrame = None,
@@ -103,6 +105,7 @@ class CaseStudy:
         self.power_businfo_file = power_businfo_file
         self.power_network_file = power_network_file
         self.power_demand_file = power_demand_file
+        self.power_demand_nondeferrable_file = power_demand_nondeferrable_file
         self.power_hindex_file = power_hindex_file
         self.power_weightsk_file = power_weightsk_file
 
@@ -121,6 +124,11 @@ class CaseStudy:
             tasks.append(("dPower_Demand", ExcelReader.get_Power_Demand, (self.data_folder + self.power_demand_file,)))
         else:
             self.dPower_Demand = dPower_Demand
+
+        if dPower_DemandNonDeferrable is None:
+            tasks.append(("dPower_DemandNonDeferrable", ExcelReader.get_Power_DemandNonDeferrable, (self.data_folder + self.power_demand_nondeferrable_file,)))
+        else:
+            self.dPower_DemandNonDeferrable = dPower_DemandNonDeferrable
 
         if dPower_Hindex is None:
             tasks.append(("dPower_Hindex", ExcelReader.get_Power_Hindex, (self.data_folder + self.power_hindex_file,)))
@@ -336,6 +344,7 @@ class CaseStudy:
         self.scale_dPower_Parameters()
         self.scale_dPower_Network()
         self.scale_dPower_Demand()
+        self.scale_dPower_DemandNonDeferrable()
 
         if self.dPower_Parameters["pEnableThermalGen"]:
             self.scale_dPower_ThermalGen()
@@ -379,6 +388,9 @@ class CaseStudy:
 
     def scale_dPower_Demand(self):
         self.dPower_Demand["value"] *= self.power_scaling_factor
+
+    def scale_dPower_DemandNonDeferrable(self):
+        self.dPower_DemandNonDeferrable["value"] *= self.power_scaling_factor
 
     def scale_dPower_ThermalGen(self):
         self.dPower_ThermalGen['EFOR'] = self.dPower_ThermalGen['EFOR'].fillna(0)  # Fill NaN values with 0 for EFOR
@@ -511,6 +523,8 @@ class CaseStudy:
         dPower_Parameters = dPower_Parameters.set_index('General')
 
         self.yesNo_to_bool(dPower_Parameters, ['pEnableChDisPower', 'pFixStInterResToIniReserve', 'pEnableSoftLineLoadLimits', 'pEnableThermalGen', 'pEnableVRES', 'pEnableStorage', 'pEnablePowerImportExport', 'pEnableSOCP'])
+        if 'pEnableDSM' in dPower_Parameters.index:
+            self.yesNo_to_bool(dPower_Parameters, ['pEnableDSM'])
 
         # Transform to make it easier to access values
         dPower_Parameters = dPower_Parameters.drop(dPower_Parameters.columns[1:], axis=1)  # Drop all columns but "Value" (rest is just for information in the Excel)
@@ -672,6 +686,22 @@ class CaseStudy:
             # Name contains at most 5 bus names (otherwise names get too long, e.g., for Gurobi's 255-character limit)
             new_bus_name = "merged-" + "-".join(connected_buses[:5]) + (f"+{len(connected_buses) - 5}more" if len(connected_buses) > 5 else "")  # Add "+Nmore" suffix if more than 5 buses are merged
             bus_to_merged_bus.update({bus: new_bus_name for bus in connected_buses})
+
+            #####
+
+            # Adapt dPower_DemandNonDeferrable
+            cs.dPower_DemandNonDeferrable = cs.dPower_DemandNonDeferrable.reset_index()
+            mask = cs.dPower_DemandNonDeferrable['i'].isin(connected_buses)  # Create mask for rows to be unified
+            cs.dPower_DemandNonDeferrable.loc[mask, 'i'] = new_bus_name  # Update bus names
+            aggregation_methods_power_demand_nondeferrable = {
+                'value': 'sum',
+                'dataPackage': lambda v: f"merged-{'-'.join(v.unique())}",
+                'dataSource': lambda v: f"merged-{'-'.join(v.unique())}",
+                'scenario': lambda v: '-'.join(v.unique())  # If there are multiple scenarios, this would probably fail later (which is good - then we know, something isn't right!)
+            }
+            cs.dPower_DemandNonDeferrable = cs.dPower_DemandNonDeferrable.groupby(['rp', 'k', 'i']).agg(aggregation_methods_power_demand_nondeferrable)
+
+            #####
 
             ### Adapt dPower_BusInfo
             dPower_BusInfo_entry = cs.dPower_BusInfo.loc[connected_buses]  # Entry for the new bus
