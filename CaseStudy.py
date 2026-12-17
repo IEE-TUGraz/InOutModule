@@ -516,6 +516,14 @@ class CaseStudy:
         dPower_Parameters = dPower_Parameters.drop(dPower_Parameters.columns[1:], axis=1)  # Drop all columns but "Value" (rest is just for information in the Excel)
         dPower_Parameters = dict({(parameter_name, parameter_value["Value"]) for parameter_name, parameter_value in dPower_Parameters.iterrows()})  # Transform into dictionary
 
+        def check_allowed_and_set_default(dictionary_to_check: dict, key_to_check: str, allowed: set, default_value):
+            dictionary_to_check.setdefault(key_to_check, default_value)
+            if dictionary_to_check[key_to_check] not in allowed:
+                raise ValueError(f"{key_to_check} in 'Power_Parameters.xlsx' must be one of {sorted(allowed)}, got '{dictionary_to_check[key_to_check]}'")
+
+        # Add additional parameters with standard values (and check for allowed values)
+        check_allowed_and_set_default(dPower_Parameters, "pLDESFormulation", ["RP-env", "MovingWindow", "Kotzur-red"], "RP-env")
+
         return dPower_Parameters
 
     @staticmethod
